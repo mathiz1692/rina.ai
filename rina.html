@@ -1,0 +1,219 @@
+const express = require("express");
+const OpenAI = require("openai");
+
+const app = express();
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+const openai = new OpenAI({
+  baseURL: "https://openrouter.ai/api/v1",
+  apiKey: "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" 
+});
+
+let conversation = [
+  { role: "system", content: "Nama anda ialah RINA AI. Jawab ringkas dan mesra." }
+];
+
+app.get("/", (req, res) => {
+  res.send(`
+  <!DOCTYPE html>
+  <html lang="ms">
+  <head>
+    <title>RINA AI | Aurora Style</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+      * { box-sizing: border-box; }
+      body, html { margin: 0; padding: 0; height: 100%; font-family: 'Segoe UI', Roboto, sans-serif; background: #000; overflow: hidden; }
+      
+      /* Background Image dengan Dark Overlay */
+      .main-container {
+        background: linear-gradient(rgba(0, 0, 0, 0.75), rgba(0, 0, 0, 0.85)), 
+                    url('https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=1964');
+        background-size: cover; background-position: center;
+        height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 20px;
+      }
+
+      /* Chat Area */
+      #chat-display {
+        flex: 1; width: 100%; max-width: 850px; overflow-y: auto; 
+        padding: 40px 10px; display: flex; flex-direction: column; gap: 30px;
+      }
+
+      .welcome-screen { text-align: center; margin-top: 10vh; color: white; }
+      .welcome-screen h1 { font-size: 2.8rem; margin: 0; font-weight: 600; }
+      .welcome-screen p { font-size: 1.2rem; opacity: 0.8; margin-top: 10px; }
+
+      /* Mesej User - Bubble di Kanan Atas */
+      .user-msg { 
+        align-self: flex-end; background: rgba(255, 255, 255, 0.1); 
+        padding: 12px 20px; border-radius: 20px; color: white; border: 1px solid rgba(255,255,255,0.15);
+      }
+
+      /* Mesej RINA - Aurora Style */
+      .rina-container { align-self: flex-start; max-width: 85%; }
+      .rina-header { 
+        display: inline-flex; align-items: center; background: rgba(255,255,255,0.1); 
+        padding: 4px 12px; border-radius: 10px; font-size: 0.85rem; color: #ccc; margin-bottom: 10px;
+        border: 1px solid rgba(255,255,255,0.1); cursor: pointer;
+      }
+      .rina-content { color: white; font-size: 1.1rem; line-height: 1.6; margin-left: 5px; }
+      .rina-actions { display: flex; gap: 15px; margin-top: 15px; color: #888; font-size: 0.9rem; margin-left: 5px; }
+      .rina-actions i:hover { color: white; cursor: pointer; }
+
+      /* Input Box (Tiru Gambar) */
+      .input-anchor { width: 100%; max-width: 800px; margin-bottom: 20px; }
+      .input-box {
+        background: rgba(40, 44, 52, 0.6); backdrop-filter: blur(20px);
+        border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 25px;
+        padding: 15px 25px; display: flex; flex-direction: column; gap: 15px;
+      }
+      #userInput {
+        background: transparent; border: none; color: white; font-size: 1.05rem; outline: none; width: 100%;
+      }
+      .input-toolbar { display: flex; justify-content: space-between; align-items: center; }
+      .tools-left { display: flex; gap: 10px; }
+      .tool-btn { 
+        background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
+        color: white; padding: 7px 14px; border-radius: 15px; font-size: 0.85rem; cursor: pointer;
+      }
+      .tools-right { display: flex; align-items: center; gap: 15px; color: #aaa; }
+      .send-btn { 
+        background: rgba(255,255,255,0.15); color: white; border: none; 
+        width: 35px; height: 35px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center;
+      }
+      .send-btn:hover { background: #fff; color: #000; }
+
+      #chat-display::-webkit-scrollbar { width: 4px; }
+      #chat-display::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); }
+    </style>
+  </head>
+  <body>
+    <div class="main-container">
+      <div id="chat-display">
+        <div class="welcome-screen" id="welcome">
+          <h1>Hai, saya RINA AI</h1>
+          <p>Apa yang saya boleh bantu hari ini?</p>
+        </div>
+      </div>
+
+      <div class="input-anchor">
+        <div class="input-box">
+          <input id="userInput" placeholder="Message RINA AI..." onkeypress="if(event.key==='Enter') startChat()">
+          <div class="input-toolbar">
+            <div class="tools-left">
+              <button class="tool-btn"><i class="fas fa-atom"></i> AuroThink (R1)</button>
+              <button class="tool-btn"><i class="fas fa-globe"></i> Search</button>
+            </div>
+            <div class="tools-right">
+              <i class="fas fa-paperclip"></i>
+              <button class="send-btn" onclick="startChat()"><i class="fas fa-arrow-up"></i></button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      async function startChat() {
+        function speakText(text) {
+  if (!("speechSynthesis" in window)) return;
+
+  const voices = speechSynthesis.getVoices();
+
+  // Pilih Google Female voice dalam Chrome
+  let selectedVoice = voices.find(v =>
+  v.name.includes("Google UK English Female")
+);
+
+  if (!selectedVoice) {
+    selectedVoice = voices.find(v =>
+      v.name.includes("Google")
+    );
+  }
+
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.voice = selectedVoice;
+ utterance.rate = 0.9;  
+utterance.pitch = 0.95;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(utterance);
+}
+        const input = document.getElementById("userInput");
+        const msg = input.value.trim();
+        if (!msg) return;
+
+        document.getElementById("welcome").style.display = "none";
+        const chatDisplay = document.getElementById("chat-display");
+
+        // User Message
+        chatDisplay.innerHTML += '<div class="user-msg">' + msg + '</div>';
+        input.value = "";
+
+        // RINA Message Container
+        const rinaCont = document.createElement("div");
+        rinaCont.className = "rina-container";
+        rinaCont.innerHTML = \`
+          <div class="rina-header"><i class="fas fa-robot" style="margin-right:8px;"></i> RINA GPT v1.01 <i class="fas fa-chevron-down" style="margin-left:8px; font-size:0.7rem;"></i></div>
+          <div class="rina-content">...</div>
+          <div class="rina-actions">
+            <i class="far fa-copy"></i>
+            <i class="fas fa-redo-alt"></i>
+            <i class="far fa-thumbs-up"></i>
+            <i class="far fa-thumbs-down"></i>
+          </div>
+        \`;
+        chatDisplay.appendChild(rinaCont);
+        chatDisplay.scrollTop = chatDisplay.scrollHeight;
+
+        const contentDiv = rinaCont.querySelector(".rina-content");
+
+        try {
+          const response = await fetch("/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ message: msg })
+          });
+
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          contentDiv.innerText = "";
+
+          while (true) {
+  const { done, value } = await reader.read();
+  if (done) break;
+  contentDiv.innerText += decoder.decode(value);
+  chatDisplay.scrollTop = chatDisplay.scrollHeight;
+}
+speakText(contentDiv.innerText);
+        } catch (e) {
+          contentDiv.innerText = "Ralat: " + e.message;
+        }
+      }
+    </script>
+  </body>
+  </html>
+  `);
+});
+
+app.post("/chat", async (req, res) => {
+  const { message } = req.body;
+  conversation.push({ role: "user", content: message });
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  try {
+    const completion = await openai.chat.completions.create({
+      model: "google/gemini-2.0-flash-001",
+      messages: conversation,
+      stream: true,
+    });
+    let fullReply = "";
+    for await (const chunk of completion) {
+      const content = chunk.choices[0]?.delta?.content || "";
+      if (content) { fullReply += content; res.write(content); }
+    }
+    conversation.push({ role: "assistant", content: fullReply });
+    res.end();
+  } catch (error) { res.write("Ralat: " + error.message); res.end(); }
+});
+
+app.listen(3000, () => console.log("RINA AI Aurora ON! http://localhost:3000"));
